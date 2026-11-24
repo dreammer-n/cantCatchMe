@@ -66,7 +66,8 @@ export class HelicopterView {
     this.directions = atlasMeta.get(this.atlas).directions;
     const meta = atlasMeta.get(this.atlas);
     this.body.setTexture(this.atlas, 'dir0').setOrigin(meta.originX, meta.originY);
-    const key = `prop:dropbarrel:${projection.key}`;
+    // `fixed:` drawings do not depend on the map, so a map change must not delete them (releasePropDrawings removes `prop:` ones).
+    const key = `fixed:dropbarrel:${projection.key}`;
     this.barrelBody = bakeMesh(this.scene, key, trafficBarrel(), 0, projection, 'body');
     this.barrelShadow = bakeMesh(this.scene, `${key}:shadow`, trafficBarrel(), 0, projection, 'shadow');
     this.stripMesh = spikeStrip();
@@ -232,7 +233,7 @@ export class HelicopterView {
         // Same eight turns as the strip it becomes on the road (Scenery.syncSpikes).
         const eighth = Math.PI / 8;
         const turn = ((Math.round(drop.heading / eighth) % 8) + 8) % 8;
-        const strip = bakeMesh(this.scene, `prop:dropstrip:${turn}:${projection.key}`, this.stripMesh, turn * eighth, projection, 'body');
+        const strip = bakeMesh(this.scene, `fixed:dropstrip:${turn}:${projection.key}`, this.stripMesh, turn * eighth, projection, 'body');
         view.strip
           .setTexture(strip.key)
           .setOrigin(strip.originX, strip.originY)

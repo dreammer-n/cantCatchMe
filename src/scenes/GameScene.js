@@ -1243,8 +1243,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   bakeCrate() {
-    this.dieDrawings = DIE_ROLLS.map((_, roll) => bakeMesh(this, `prop:die:${roll}:${projection.key}`, luckyDie(roll), 0, projection, 'body'));
-    const shadow = bakeMesh(this, `prop:die:${projection.key}:shadow`, luckyDie(0), 0, projection, 'shadow');
+    // `fixed:` drawings do not depend on the map: a map change deletes the `prop:` ones, and the die (drawn once, here)
+    // would be left showing a deleted texture, failing every frame it is on screen.
+    this.dieDrawings = DIE_ROLLS.map((_, roll) => bakeMesh(this, `fixed:die:${roll}:${projection.key}`, luckyDie(roll), 0, projection, 'body'));
+    const shadow = bakeMesh(this, `fixed:die:${projection.key}:shadow`, luckyDie(0), 0, projection, 'shadow');
     this.crateBodyScale = 1 / this.dieDrawings[0].scale;
     this.crateShadowScale = 1 / shadow.scale;
     this.showDieRoll(0);

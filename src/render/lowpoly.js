@@ -611,7 +611,7 @@ export function releasePropDrawings(scene) {
 
 export function releaseOtherViews(scene, viewKey) {
   for (const key of scene.textures.getTextureKeys()) {
-    const baked = key.startsWith('prop:') || key.startsWith('car:');
+    const baked = key.startsWith('prop:') || key.startsWith('car:') || key.startsWith('fixed:');
     if (baked && !key.includes(`:${viewKey}`)) {
       scene.textures.remove(key);
       bakedMeta.delete(key);
