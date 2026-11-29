@@ -44,8 +44,11 @@ export class Hud {
     this.power = el('div', 'hud-power', [this.powerRing, this.powerName]);
     this.power.hidden = true;
     this.shownPower = null;
+    // A new player's first goal (Coach): seconds left and its coins.
+    this.goal = dt('hud-line hud-goal', '');
+    this.goal.hidden = true;
     this.node = el('div', 'hud', [
-      el('div', 'hud-tele', [this.time, this.wrecks, this.shields, this.power]), // distance: kept out, to keep it clean
+      el('div', 'hud-tele', [this.time, this.wrecks, this.shields, this.power, this.goal]), // distance: kept out, to keep it clean
       el('div', 'hud-right', [this.pauseButton, this.record, this.wanted]),
       this.call,
       this.toasts,
@@ -90,6 +93,12 @@ export class Hud {
       setDisplay(this.powerName, name);
     }
     this.powerRing.style.setProperty('--p', share.toFixed(3));
+  }
+
+  // text: the goal's line, or null to take it away.
+  setGoal(text) {
+    this.goal.hidden = !text;
+    if (text) setDisplay(this.goal, text);
   }
 
   setRecord(seconds) {

@@ -2030,3 +2030,124 @@ body {
 .over-small-row .btn-board[hidden] {
   display: none;
 }
+
+/* Straight on to what was just won (HANDOVER, ui/Handover.js): a slanted sweep of the map's colour with an amber
+   leading edge crosses the screen, the name stamps on, TOUCH TO DRIVE under it. Touches go through to steering. */
+.handover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.25s ease-out;
+}
+
+.handover.handover-leaving {
+  opacity: 0;
+}
+
+.handover-sweep {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-160%);
+  will-change: transform;
+}
+
+.handover-band {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -30%;
+  right: -30%;
+  background: var(--sweep, var(--amber));
+  transform: skewX(-16deg);
+  box-shadow: 18px 0 0 var(--amber), 32px 0 0 rgba(255, 201, 20, 0.45);
+}
+
+.handover-in {
+  animation-name: handover-in;
+  animation-timing-function: cubic-bezier(0.55, 0, 0.35, 1);
+  animation-fill-mode: forwards;
+}
+
+.handover-out {
+  animation-name: handover-out;
+  animation-timing-function: cubic-bezier(0.6, 0, 0.4, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes handover-in {
+  from { transform: translateX(-160%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes handover-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(160%); }
+}
+
+.handover-stamp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 10px rgba(0, 0, 0, 0.45));
+}
+
+.handover-line {
+  font-size: clamp(14px, 3.8vmin, 22px);
+  color: var(--amber);
+}
+
+.handover-head {
+  font-size: clamp(40px, 13vmin, 96px);
+  color: #fff;
+}
+
+.handover-drive {
+  margin-top: 6px;
+  font-size: clamp(15px, 4vmin, 24px);
+  color: #fff;
+}
+
+.handover-stamp-in {
+  animation-name: handover-stamp;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+@keyframes handover-stamp {
+  0% { transform: scale(1.8); opacity: 0; }
+  55% { transform: scale(0.94); opacity: 1; }
+  78% { transform: scale(1.03); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.handover-results {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 26px);
+  transform: translateX(-50%);
+  min-height: 42px;
+  font-size: clamp(12px, 3.2vmin, 16px);
+}
+
+.handover-results:active {
+  transform: translateX(-50%) translateY(2px);
+}
+
+/* The first goal under the HUD lines (Coach, TUTORIAL.goal). */
+.hud-goal {
+  color: var(--amber);
+}
+
+/* Share a run (results), only where the platform can share. */
+.over-small-row .btn-share {
+  width: 50px;
+  min-width: 50px;
+  padding: 0 12px;
+}

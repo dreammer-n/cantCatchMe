@@ -554,6 +554,27 @@ export const PlatformManager = {
     }
   },
 
+  // ---- Sharing ----
+  // Only where the platform can share (Bridge's social.share, with the id of an entry in the config's social.shares;
+  // Reddit, Discord, Facebook, MSN and VK, not Playgama's own site or YouTube), and only from a player's tap. With no
+  // platform at all, the browser's own share sheet, if it has one. Never on Bridge's mock or while Bridge is starting.
+  canShare() {
+    if (state.bridge) return state.platformId !== 'mock' && Boolean(state.bridge.social && state.bridge.social.isShareSupported);
+    if (state.bridgeStarting) return false;
+    return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  },
+
+  // id: the config's entry (the text is set there); text: for the browser's share sheet. Never throws.
+  share(id, text) {
+    if (!this.canShare()) return;
+    try {
+      if (state.bridge) withTimeout(Promise.resolve(state.bridge.social.share(id)), SDK_TIMEOUT_MS).catch(() => {});
+      else navigator.share({ text }).catch(() => {});
+    } catch {
+      // A share that fails must not break the game.
+    }
+  },
+
   // Writes pending changes now (e.g. right after a run ends).
   flush() {
     if (!state.saveTimer) return;

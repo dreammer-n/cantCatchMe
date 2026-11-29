@@ -37,5 +37,13 @@
         "qa_tool"
       ]
     }
+  },
+  "social": {
+    "shares": [
+      {
+        "id": "score",
+        "text": "I'm on the run from the whole police force in Can't Catch Me! How long can you last?"
+      }
+    ]
   }
 }

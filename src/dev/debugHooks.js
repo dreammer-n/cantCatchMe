@@ -1,4 +1,5 @@
-import { Garage, Maps } from '../systems/ScoreSystem.js';
+import { Garage, Maps, Records } from '../systems/ScoreSystem.js';
+import { Tips } from '../systems/Tips.js';
 
 // Test hooks for the browser checks (window.__carChaseDebug), only with ?debug in the address and never in the
 // version players get: GameScene loads this file on demand, and `npm run build` leaves it out.
@@ -10,6 +11,8 @@ export function installDebugHooks(scene) {
   hook.startRun = (seed) => scene.startRun(seed);
   hook.garage = Garage;
   hook.maps = Maps;
+  hook.tips = Tips;
+  hook.records = Records;
   hook.spawnPolice = (x, y, heading, options) => {
     const police = scene.sim.spawnPolice(x, y, heading, { role: 'chaser', speedFactor: 1.1, turnDeg: 125, aimSide: 0, ...options });
     scene.acquireView(police, scene.lookFor(police));

@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { BLACKOUT, HELICOPTER, PALETTE, POLICE_HANDLING, POWERUP, SLICK, TUMBLE, TUTORIAL } from '../config/tuning.js';
 import { degToRad, wrapAngle } from '../utils/math.js';
 import { PlatformManager } from '../platform/PlatformManager.js';
+import { Garage } from '../systems/ScoreSystem.js';
 import { difficultyAt, isOnScreen } from '../systems/SpawnSystem.js';
 import { Tips } from '../systems/Tips.js';
 
@@ -53,6 +54,8 @@ export class Coach {
     this.markTime = 0;
     this.markKind = null;
     this.hideMark();
+    this.goal = null; // { endsAt, shown }: the first goal, once the lessons are over (TUTORIAL.goal)
+    this.scene.game.events.emit('goal', null);
     // The lessons still to do, if this player is new: the first drive, or a run soon after one.
     const lesson = LESSONS.find((id) => !Tips.has(`lesson-${id}`));
     this.lesson = (firstDrive || (Tips.has('steer') && Tips.wantsBasics())) && lesson ? lesson : null;
@@ -62,6 +65,38 @@ export class Coach {
       sim.powerUps.timer = Infinity; // the die comes when its lesson is due
       this.setPolice(sim, 0); // and the police when theirs is
     }
+    // A new player whose lessons are done but who hasn't met the first goal yet: it comes again, from the start.
+    if (sim && !this.lesson && this.wantsGoal()) this.startGoal(sim, false);
+  }
+
+  wantsGoal() {
+    return Tips.has('steer') && !LESSONS.some((id) => !Tips.has(`lesson-${id}`)) && !Tips.has('goal-done') && Tips.wantsBasics();
+  }
+
+  // first: straight after the lessons, where YOU'RE ON YOUR OWN! already says it.
+  startGoal(sim, first) {
+    this.goal = { endsAt: sim.stats.time + TUTORIAL.goal.seconds, shown: null };
+    if (!first) this.announce(TUTORIAL.tips.goal);
+    PlatformManager.sendEvent('tutorial_step', { step: 'goal' });
+  }
+
+  // The goal counted down under the HUD lines; met, its coins at once.
+  updateGoal(sim) {
+    const g = TUTORIAL.goal;
+    const left = Math.ceil(this.goal.endsAt - sim.stats.time);
+    if (left > 0) {
+      if (left !== this.goal.shown) {
+        this.goal.shown = left;
+        this.scene.game.events.emit('goal', g.line.replace('{s}', left).replace('{c}', g.coins));
+      }
+      return;
+    }
+    this.goal = null;
+    Tips.mark('goal-done');
+    Garage.award(g.coins);
+    this.scene.game.events.emit('goal', null);
+    this.scene.game.events.emit('toast', g.done.replace('{c}', g.coins), 'power');
+    PlatformManager.sendEvent('tutorial_step', { step: 'goal_done' });
   }
 
   // How many police the lesson wants on the map (null: the usual police again).
@@ -133,6 +168,7 @@ export class Coach {
       this.watch(sim, view);
       if (this.lesson) this.updateLesson(dt, sim, view);
     }
+    if (this.goal && !this.steering) this.updateGoal(sim);
     if (this.prompt) this.updatePrompt(dt, sim, command);
     else {
       this.showing -= dt;
@@ -197,7 +233,9 @@ export class Coach {
     if (this.lesson !== 'crash' && this.lesson !== 'kaboom') this.setPolice(sim, null); // the usual police again
     if (!this.lesson) {
       sim.powerUps.timer = POWERUP.interval; // the dice come as they normally do from now on
-      this.tip('done'); // the lessons are over: the goal, in a line
+      const saysGoal = !Tips.has('done') && Tips.wantsBasics(); // YOU'RE ON YOUR OWN! names the goal
+      this.tip('done'); // the lessons are over: the first goal, in a line
+      if (this.wantsGoal()) this.startGoal(sim, saysGoal);
     }
   }
 

@@ -285,6 +285,32 @@ export const PRIZE = {
   revealSeconds: 1.4, // the results' HYPERCAR WON! before the garage opens on it
 };
 
+// [TUNE] Straight on to what was just won (owner, 2026-11-29): a run that unlocks a map, or wins the Hypercar, shows
+// it on the results for a moment, then the camera pulls up, a sweep in the map's colours (amber for a car) crosses the
+// screen while the world changes under it, and the camera comes down onto the car on the new map, or out from a
+// close-up of the new car. Its name stamps on the screen with TOUCH TO DRIVE; the first touch drives off. RESULTS
+// goes back to the coins (to double them). No pop-up advert after such a run (GameScene.finishRun).
+export const HANDOVER = {
+  revealSeconds: 1.5, // the results' WINTER UNLOCKED! (or HYPERCAR WON!) before the sweep
+  sweepInMs: 480, // the sweep covering the screen; the world changes under it
+  sweepOutMs: 560, // and uncovering it, while the camera comes down
+  drive: 'TOUCH TO DRIVE',
+  keysDrive: 'PRESS A OR D TO DRIVE',
+  mapLine: 'NEW MAP UNLOCKED!',
+  carLine: 'NEW CAR WON!',
+  results: 'RESULTS',
+  // The sweep: each map's own ground colour, amber for a car; its leading edge is always amber.
+  colours: { suburb: '#6f9c3e', winter: '#e3ebf4', desert: '#dcae66', woods: '#3d6a33', blacktop: '#3b4049', car: '#ffc914' },
+};
+
+// [TUNE] Sharing a run (results screen): only where Bridge can share (Reddit, Discord, Facebook, MSN, VK; not
+// Playgama's own site or YouTube), with the entry `id` of `social.shares` in public/playgama-bridge-config.json,
+// whose text can't carry the time. Without a platform (testing), the browser's own share sheet with the time.
+export const SHARE = {
+  id: 'score',
+  local: "I SURVIVED {t} IN CAN'T CATCH ME! HOW LONG CAN YOU LAST?",
+};
+
 // [TUNE] One question, once, to a player who has played a few runs: what spoiled it? Sent to Playgama's stats
 // as `feedback` (one of these choices and the run's number; nothing else).
 export const FEEDBACK = {
@@ -340,6 +366,10 @@ export const TUTORIAL = {
   kaboomEase: 0.6, // the car eases off to this share of its top speed while they close in (back to full after)
   freeRetries: 2,
   freeRetrySeconds: 30, // only crashes this early in the run
+  // Once the lessons are over, a first goal (owner, 2026-11-29): survive this many more seconds for these coins,
+  // counted down under the HUD lines. Until it is done, a new player (under basicsRuns runs) gets it again at the
+  // start of the next run. Once ever.
+  goal: { seconds: 30, coins: 100, line: 'GOAL: {s} SEC · +{c}', done: 'GOAL DONE! +{c} COINS' },
   // On the results of a new player's runs, one line on why the crash happened (once each, by cause).
   crashTips: {
     obstacle: 'TIP: STEER AROUND WALLS AND TREES',
@@ -358,7 +388,8 @@ export const TUTORIAL = {
     use: { head: 'POWER-UP!', body: 'DOUBLE TAP TO USE IT', keysBody: 'PRESS SPACE TO USE IT', basic: true },
     turn: { head: 'TURN NOW!', body: 'HOLD LEFT OR RIGHT', keysBody: 'HOLD A OR D', basic: true },
     kaboom: { head: 'DOUBLE TAP!', keysHead: 'PRESS SPACE!', body: 'BLOW THEM ALL AWAY', basic: true },
-    done: { head: "YOU'RE ON YOUR OWN!", body: 'LAST AS LONG AS YOU CAN', basic: true },
+    done: { head: "YOU'RE ON YOUR OWN!", body: 'SURVIVE 30 SECONDS: +100 COINS', basic: true },
+    goal: { head: 'NEW GOAL!', body: 'SURVIVE 30 SECONDS: +100 COINS', basic: true },
     blackout: { head: 'DOUBLE TAP!', keysHead: 'PRESS SPACE!', body: 'BLACKOUT DOWNS THE CHOPPER', basic: true },
     bearcat: { head: 'SWAT TRUCK!', body: "DON'T TOUCH IT" },
     roadblock: { head: 'ROADBLOCK!', body: 'FIND THE GAP' },
@@ -1039,6 +1070,10 @@ export const HELICOPTER = {
   shadowLength: 190,
   shadowAlpha: 0.55,
   firstAt: 180, // the fifth kind of trouble (WANTED); HARD START the same (HEAT_HARD.helicopterAt)
+  // Owner, 2026-11-29: a taste of it early. Once a run, at `at` seconds, a helicopter sweeps over the car from behind
+  // and flies on out of sight: searchlight on, nothing dropped, no hint, no radio, and it can't be shot down. Not
+  // during a lesson, nor within clearBefore seconds of the real one.
+  flyby: { at: 30, from: 1200, speedOver: 420, seconds: 7, clearBefore: 60 },
   arriveDistance: 1500,
   height: 250,
   swoopHeight: 120,

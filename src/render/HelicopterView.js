@@ -104,8 +104,8 @@ export class HelicopterView {
       for (const image of [this.body, this.rotor, this.disc, this.bodyShadow, this.rotorShadow, this.beam, this.spot, this.spotOver]) image.setVisible(false);
       return;
     }
-    // The searchlight only while it is hunting the player.
-    if (heli.state === 'chasing') this.drawLight(heli);
+    // The searchlight only while it is hunting the player, or sweeping over the car on its early fly-past.
+    if (heli.state === 'chasing' || heli.state === 'flyby') this.drawLight(heli);
     else for (const image of [this.beam, this.spot, this.spotOver]) image.setVisible(false);
     this.drawBody(heli);
     this.drawRotor(heli, time);

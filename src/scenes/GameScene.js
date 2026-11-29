@@ -8,6 +8,7 @@ import {
   FEEDBACK,
   GOALS,
   PRIZE,
+  HANDOVER,
   GUIDE,
   MENU_CAMERA,
   TITLE_PATROL,
@@ -73,6 +74,7 @@ import { Tips } from '../systems/Tips.js';
 import { ThreatRadar } from '../systems/ThreatRadar.js';
 import { SkidMarks } from '../systems/SkidMarks.js';
 import { TitlePatrol } from '../systems/TitlePatrol.js';
+import { Handover } from '../ui/Handover.js';
 import { degToRad, wrapAngle } from '../utils/math.js';
 
 const screenPoint = { x: 0, y: 0 };
@@ -154,6 +156,9 @@ export class GameScene extends Phaser.Scene {
     // The menus are camera shots of this same world (menuShot): the shot the camera is gliding towards, and where it is.
     this.shotTarget = MENU_CAMERA.shots.title;
     this.shot = { ...MENU_CAMERA.shots.title };
+    // Straight on to a map just unlocked or a car just won (handOver): the sweep and TOUCH TO DRIVE.
+    this.handover = new Handover({ onResults: () => this.backToResults() });
+    this.waitingFor = null; // in mode 'waiting': 'first' (the first drive) or 'handover'
     this.rig.reset(this.sim.player.x, this.sim.player.y);
     this.view = { x: 0, y: 0, right: 0, bottom: 0 }; // visible screen rectangle
     this.simView = { cx: 0, cy: 0, halfW: 0, halfH: 0 };
@@ -418,7 +423,8 @@ export class GameScene extends Phaser.Scene {
 
   // firstDrive: a new player's first run (scenes/Coach.js): the car waits on the road for the first touch, and the
   // drawing goes on in the background meanwhile, so the game starts as soon as it has loaded.
-  startRun(seed = (Math.random() * 2 ** 31) >>> 0, { firstDrive = false } = {}) {
+  // handover: the car waits on the road for the first touch too, after a map unlocked or a car won (handOver).
+  startRun(seed = (Math.random() * 2 ** 31) >>> 0, { firstDrive = false, handover = false } = {}) {
     const fromMenus = this.mode === 'attract' && !firstDrive; // the camera glides down from the map shot as it drives off
     this.patrolState = this.patrolState === 'on' ? 'leaving' : 'off'; // the title's police fade away as the run starts
     this.shotTarget = MENU_CAMERA.shots.play;
@@ -430,7 +436,9 @@ export class GameScene extends Phaser.Scene {
     this.sim.reset(seed);
     this.hitStop.reset();
     this.pendingPower = false;
-    this.mode = firstDrive ? 'waiting' : 'playing';
+    this.mode = firstDrive || handover ? 'waiting' : 'playing';
+    this.waitingFor = firstDrive ? 'first' : handover ? 'handover' : null;
+    if (!handover) this.handover.hide();
     this.turntable = false;
     this.crashClock = 0;
     this.finished = false;
@@ -446,7 +454,7 @@ export class GameScene extends Phaser.Scene {
     this.snapCamera();
     this.audio.setRunTrack(Maps.current().music);
     this.audio.setMusic('chase');
-    if (!firstDrive) PlatformManager.runStarted(); // the first drive's run starts at the first touch (beginDriving)
+    if (this.mode === 'playing') PlatformManager.runStarted(); // a waiting run starts at the first touch (beginDriving)
     Missions.startRun(Maps.selected);
     this.wantedLevel = 1;
     this.prizeCalls = 0; // the Hypercar's calls made this run: halfway, then won (PRIZE)
@@ -460,9 +468,43 @@ export class GameScene extends Phaser.Scene {
   beginDriving() {
     ensureCarAtlas(this, `${this.carId}Body`);
     ensureCarAtlas(this, `${this.carId}Wheels`);
+    const handover = this.waitingFor === 'handover';
+    this.waitingFor = null;
     this.mode = 'playing';
     PlatformManager.runStarted();
-    PlatformManager.sendEvent('first_touch', { seconds_waiting: Math.round(this.simTime) });
+    if (handover) {
+      this.handover.leave();
+      this.scene.stop('GameOverScene'); // the results it came from are done with
+    } else PlatformManager.sendEvent('first_touch', { seconds_waiting: Math.round(this.simTime) });
+  }
+
+  // ---- Straight on to what was just won (HANDOVER) ----
+
+  // target: { colour, line, head, car }. Called by the results after their moment. The camera pulls up while the sweep
+  // covers the screen; under it the run is set up on the map now chosen, with the car now chosen, waiting; then the
+  // sweep moves off and the camera comes down onto the car (out from a close-up of it, for a car won), and the name
+  // stamps on with TOUCH TO DRIVE. The first touch drives off (beginDriving); RESULTS goes back (backToResults).
+  handOver(target) {
+    this.shotTarget = MENU_CAMERA.shots.map;
+    this.handover.sweepIn(target.colour, () => {
+      this.startRun(undefined, { handover: true });
+      this.shot = { ...(target.car ? MENU_CAMERA.shots.car : MENU_CAMERA.shots.map) };
+      this.snapCamera();
+      this.handover.reveal(target.line, target.head, this.coach.touch ? HANDOVER.drive : HANDOVER.keysDrive);
+    });
+  }
+
+  // RESULTS on the way: the world holds, the HUD goes, and the results come back (to double the coins).
+  backToResults() {
+    if (this.mode !== 'waiting' || this.waitingFor !== 'handover') return;
+    this.audio.play('click');
+    this.mode = 'held';
+    this.waitingFor = null;
+    this.handover.hide();
+    this.game.events.emit('run-over');
+    this.audio.setMusic(null); // no music on the results
+    const results = this.scene.get('GameOverScene');
+    if (results && results.backFromHandover) results.backFromHandover();
   }
 
   // During play: missions done (paid at once), and the WANTED level rising as new trouble joins.
@@ -600,6 +642,7 @@ export class GameScene extends Phaser.Scene {
     this.audio.setMusic(null); // no music on the results
     // A car won by surviving (the Hypercar): normal runs count toward its normal time, HARD START runs toward both.
     const carWon = Garage.checkChallenges(Records.best.time, Records.hardBest)[0] || null;
+    const handover = this.handoverFor(carWon, mapUnlocks);
     const goal = this.nextGoal(runNumber);
     const prize = carWon ? null : this.prizeLine();
     // A natural pause: the platform decides whether an advert is due; never after a quick crash, and only every few
@@ -608,7 +651,7 @@ export class GameScene extends Phaser.Scene {
       this.popupsSeen = PlatformManager.interstitialsShown;
       this.runsSincePopup = 0;
     }
-    if (summary.time >= ADS.minRunSeconds && !carWon) { // no advert over the Hypercar being handed over
+    if (summary.time >= ADS.minRunSeconds && !handover) { // no advert over a new map or car being handed over
       this.runsSincePopup = (this.runsSincePopup || 0) + 1;
       if (this.runsSincePopup >= ADS.popupEveryRuns) PlatformManager.showInterstitial();
     }
@@ -618,9 +661,20 @@ export class GameScene extends Phaser.Scene {
     // A new player's first results point at the garage (an arrow on its button) until they have been in it.
     const garagePointer = !Tips.has('garage-visit') && runNumber <= GUIDE.garageRuns;
     const canDouble = summary.time >= ADS.doubleMinSeconds && !this.adRevive;
-    const data = { summary, best, newBest, coins, mapUnlocks, nextMap, doubled: false, canDouble, cause, crashTip, missions, progress, askFeedback, runNumber, goal, carWon: carWon && carWon.name, carWonId: carWon && carWon.id, prize, garagePointer };
+    const data = { summary, best, newBest, coins, mapUnlocks, nextMap, doubled: false, canDouble, cause, crashTip, missions, progress, askFeedback, runNumber, goal, carWon: carWon && carWon.name, carWonId: carWon && carWon.id, prize, garagePointer, handover };
     this.game.events.emit('run-over', data);
     this.scene.launch('GameOverScene', data);
+  }
+
+  // A car won or a map unlocked this run: chosen now (RETRY goes there too), and what the handover shows. The newest
+  // map, if several opened at once; a car comes first.
+  handoverFor(car, maps) {
+    const map = maps && maps.length ? maps[maps.length - 1] : null;
+    if (map) Maps.select(map.id);
+    if (car) Garage.select(car.id);
+    if (car) return { car: true, colour: HANDOVER.colours.car, line: map ? `${HANDOVER.carLine} ${map.name} UNLOCKED!` : HANDOVER.carLine, head: car.name.toUpperCase() };
+    if (map) return { car: false, colour: HANDOVER.colours[map.id] || HANDOVER.colours.car, line: HANDOVER.mapLine, head: map.name };
+    return null;
   }
 
   resetVisuals() {
@@ -664,12 +718,13 @@ export class GameScene extends Phaser.Scene {
 
     if (frozen) {
       gameDt = 0; // the action holds; camera shake and starbursts carry on
-    } else if (this.mode === 'attract' || this.mode === 'offer') {
+    } else if (this.mode === 'attract' || this.mode === 'offer' || this.mode === 'held') {
       // The car waits on the title screen, still; after a crash the world holds while the second chance is offered.
     } else if (this.mode === 'countdown') {
       this.stepCountdown(dt);
     } else if (this.mode === 'waiting') {
-      if (command.steer !== 0) this.beginDriving(); // the first drive starts with the first touch
+      // The first drive, or a new map or car, starts with the first touch (a key too, after a handover).
+      if (command.steer !== 0 || (this.waitingFor === 'handover' && command.confirmPressed)) this.beginDriving();
     } else if (this.turntable) {
       this.spinInPlace(command.steer, dt);
     } else {

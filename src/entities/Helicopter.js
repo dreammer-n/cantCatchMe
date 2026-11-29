@@ -10,6 +10,7 @@ import { clamp, headingOf, lerp, smoothFactor, wrapAngle } from '../utils/math.j
 // knocks it out of the sky. Another comes back later.
 //
 // states: 'chasing' -> 'leaving' (flies up and away) or 'falling' (spins down and crashes) -> gone.
+// 'flyby': once a run, early on, it only sweeps over the car and flies on (HELICOPTER.flyby): nothing dropped.
 // A drop goes: 'warning' (a burning flare marks the spot, then it falls) -> spikes: handed to the simulation's
 // spike strips, done; barrels: 'down' (knock-over obstacles) -> gone.
 export class Helicopter {
@@ -47,6 +48,7 @@ export class Helicopter {
     this.stateTime = 0;
     this.spin = 0;
     this.nextArrival = sim && sim.pace && sim.pace.hard ? HEAT_HARD.helicopterAt : HELICOPTER.firstAt;
+    this.flybyDone = false;
     for (const drop of this.drops) this.clearDrop(sim, drop);
   }
 
@@ -74,10 +76,15 @@ export class Helicopter {
     this.updateDrops(sim, dt);
     if (!this.active) {
       if (sim.state === 'running' && sim.time >= this.nextArrival) this.arrive(sim);
+      else if (this.flybyDue(sim)) this.flyBy(sim);
       else return;
     }
     this.clock += dt;
     this.stateTime += dt;
+    if (this.state === 'flyby') {
+      this.sweepOver(sim, dt);
+      return;
+    }
     if (this.state === 'leaving') {
       this.flyAway(sim, dt);
       return;
@@ -146,6 +153,51 @@ export class Helicopter {
         // Sometimes the next one is the start of a quick run of two or three.
         if (sim.rng() < HELICOPTER.burstChance) this.burst = 1 + Math.floor(sim.rng() * 2);
       }
+    }
+  }
+
+  // The early fly-past: once a run, not during a lesson of the first drive, and well before the real one.
+  flybyDue(sim) {
+    const f = HELICOPTER.flyby;
+    return !this.flybyDone && sim.state === 'running' && sim.time >= f.at && sim.time < this.nextArrival - f.clearBefore && !sim.spawner.lesson && sim.player.speed > 60;
+  }
+
+  // From out of sight behind the car, along the way it is going, a little faster than it.
+  flyBy(sim) {
+    const player = sim.player;
+    const f = HELICOPTER.flyby;
+    this.flybyDone = true;
+    this.active = true;
+    this.state = 'flyby';
+    this.stateTime = 0;
+    this.heading = player.heading;
+    this.x = player.x - Math.sin(player.heading) * f.from;
+    this.y = player.y + Math.cos(player.heading) * f.from;
+    this.z = HELICOPTER.height;
+    this.flybySpeed = Math.max(player.speed, 200) + f.speedOver;
+    this.passed = false;
+    this.spotX = this.x;
+    this.spotY = this.y;
+    sim.emit('helicopterFlyby', {});
+  }
+
+  // It bends toward the car until it is overhead, so a car that turns still has it pass over, then flies straight on,
+  // the searchlight just ahead of it on the road; then gone, and the real one comes when it would have.
+  sweepOver(sim, dt) {
+    if (!this.passed) {
+      const dx = sim.player.x - this.x;
+      const dy = sim.player.y - this.y;
+      if (Math.hypot(dx, dy) < 150) this.passed = true;
+      else this.heading = wrapAngle(this.heading + wrapAngle(headingOf(dx, dy) - this.heading) * smoothFactor(HELICOPTER.turnSharpness, dt));
+    }
+    this.x += Math.sin(this.heading) * this.flybySpeed * dt;
+    this.y -= Math.cos(this.heading) * this.flybySpeed * dt;
+    this.z = HELICOPTER.height + Math.sin(this.clock * 0.9) * 14;
+    this.spotX = this.x + Math.sin(this.heading) * 60;
+    this.spotY = this.y - Math.cos(this.heading) * 60;
+    if (this.stateTime >= HELICOPTER.flyby.seconds) {
+      this.active = false;
+      this.state = 'chasing';
     }
   }
 

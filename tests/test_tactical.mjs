@@ -489,6 +489,49 @@ function roadblockSim() {
   check('nothing can touch it', s.helicopter.active && s.state === 'running');
 }
 {
+  // The early fly-past (HELICOPTER.flyby): once, at 30 s, over the car and away; nothing dropped, no CHOPPER! call.
+  const f = HELICOPTER.flyby;
+  const s = quiet();
+  drive(s, 3000, 3000);
+  s.time = f.at - 0.5;
+  const before = run(s, 0.3);
+  check('no fly-past before its time', !s.helicopter.active && !before.some((e) => e.type === 'helicopterFlyby'));
+  const on = run(s, 0.4);
+  check('the fly-past comes at its time', s.helicopter.active && s.helicopter.state === 'flyby' && on.filter((e) => e.type === 'helicopterFlyby').length === 1);
+  check('from out of sight behind the car', Math.hypot(s.helicopter.x - s.player.x, s.helicopter.y - s.player.y) > 900);
+  let closest = Infinity;
+  const during = [];
+  for (let t = 0; t < f.seconds + 1; t += 1 / 60) {
+    for (const e of s.step(1 / 60, { steer: 0 }, offView)) during.push(e);
+    if (s.helicopter.active) closest = Math.min(closest, Math.hypot(s.helicopter.x - s.player.x, s.helicopter.y - s.player.y));
+  }
+  check('it passes right over the car', closest < 120, `${closest.toFixed(0)} units at the closest`);
+  check('nothing dropped, no CHOPPER! call, no radio', !during.some((e) => e.type === 'flare' || e.type === 'helicopter') && s.spikeStrips.every((strip) => !strip.active));
+  check('then it is gone, and the real one still comes at its time', !s.helicopter.active && s.helicopter.nextArrival === HELICOPTER.firstAt);
+  s.time = f.at + 20;
+  check('only once a run', !run(s, 1).some((e) => e.type === 'helicopterFlyby'));
+  {
+    // The car turns off its line while the helicopter is still behind: it still passes over.
+    const t = quiet();
+    drive(t, 3000, 3000);
+    t.time = f.at;
+    run(t, 0.5);
+    drive(t, t.player.x, t.player.y, 90 * DEG);
+    let near = Infinity;
+    for (let k = 0; k < f.seconds * 60; k += 1) {
+      t.step(1 / 60, { steer: 0 }, offView);
+      if (t.helicopter.active) near = Math.min(near, Math.hypot(t.helicopter.x - t.player.x, t.helicopter.y - t.player.y));
+    }
+    check('a car that turns away still has it pass over', near < 160, `${near.toFixed(0)} units at the closest`);
+  }
+  check('BLACKOUT cannot bring a fly-past down', (() => { const t = quiet(); drive(t, 3000, 3000); t.time = f.at; run(t, 0.1); return t.helicopter.state === 'flyby' && !t.helicopter.knockOut(t, t.helicopter.x, t.helicopter.y, 1e6); })());
+  const lesson = quiet();
+  drive(lesson, 3000, 3000);
+  lesson.spawner.lesson = { police: 0 };
+  lesson.time = f.at;
+  check('none during a lesson of the first drive', !run(lesson, 1).some((e) => e.type === 'helicopterFlyby'));
+}
+{
   // Drops: a flare first, somewhere in or beside the car's path, never the same twice.
   const s = quiet();
   drive(s, 3000, 3000);
@@ -899,7 +942,7 @@ check('longer power-ups: TURBO 5 s, PHANTOM 6 s, TITAN 10 s', T.TURBO.seconds ==
   const { readFileSync } = await import('node:fs');
   const font = readFileSync(new URL('../src/ui/displayFont.js', import.meta.url), 'utf8');
   const drawable = (text) => [...text].every((c) => c === ' ' || /[A-Z0-9]/.test(c) || font.includes(`'${c}': [`) || font.includes(`"${c}": [`));
-  const texts = [...Object.values(T.TUTORIAL.tips).flatMap((tip) => [tip.head, tip.body, tip.keysHead || '', tip.keysBody || '']), ...Object.values(T.TUTORIAL.crashTips), 'OOPS!', 'TRY AGAIN', 'HOLD LEFT OR RIGHT TO STEER', 'STEER WITH < > OR A / D', 'FREE', ...Object.values(T.ADS.notes), T.PRIZE.results, T.PRIZE.resultsHard, T.PRIZE.carStep, T.PRIZE.halfway.head, T.PRIZE.halfway.body, T.PRIZE.won.head, T.PRIZE.won.body, T.PRIZE.garageWon].map((t) => t.replace(/{[tb]}/g, '6:00'));
+  const texts = [...Object.values(T.TUTORIAL.tips).flatMap((tip) => [tip.head, tip.body, tip.keysHead || '', tip.keysBody || '']), ...Object.values(T.TUTORIAL.crashTips), 'OOPS!', 'TRY AGAIN', 'HOLD LEFT OR RIGHT TO STEER', 'STEER WITH < > OR A / D', 'FREE', ...Object.values(T.ADS.notes), T.PRIZE.results, T.PRIZE.resultsHard, T.PRIZE.carStep, T.PRIZE.halfway.head, T.PRIZE.halfway.body, T.PRIZE.won.head, T.PRIZE.won.body, T.PRIZE.garageWon, T.HANDOVER.drive, T.HANDOVER.keysDrive, T.HANDOVER.mapLine, T.HANDOVER.carLine, T.HANDOVER.results, T.TUTORIAL.goal.line, T.TUTORIAL.goal.done, T.SHARE.local, ...T.MAPS.map((m) => m.name), ...T.CARS.map((c) => c.name.toUpperCase())].map((t) => t.replace(/{[tbsc]}/g, '6:00'));
   check('every hint can be drawn in the game\'s lettering', texts.every(drawable), texts.filter((t) => !drawable(t)).join(' | '));
   // Fallen into a hole on the road: it comes back on the road, clear of the hole.
   const hole = { kind: 'void', isVoid: true, x: 3000, y: 3000, heading: 0, collider: { type: 'circle', r: 150 }, breakable: false, outline: [] };

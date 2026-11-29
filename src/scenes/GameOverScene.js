@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
-import { PRIZE } from '../config/tuning.js';
+import { HANDOVER, SHARE } from '../config/tuning.js';
 import { PlatformManager } from '../platform/PlatformManager.js';
-import { Garage } from '../systems/ScoreSystem.js';
+import { Garage, formatClock } from '../systems/ScoreSystem.js';
 import { Guide } from '../ui/Guide.js';
 import { boardAvailable, boardOpen, openLeaderboard } from '../ui/Leaderboard.js';
 import { GameOverScreen, simulateAd } from '../ui/Screens.js';
@@ -30,18 +30,20 @@ export class GameOverScene extends Phaser.Scene {
         onFeedback: (choice) => this.feedback(choice),
         onPrize: () => this.openGarage({ show: Garage.prize && Garage.prize.id }),
         onBoard: () => this.openBoard(),
+        onShare: () => this.share(),
       });
     }
     this.adBusy = false;
-    this.screen.show({ ...this.result, balance: Garage.coins, adMode: PlatformManager.rewardedAdMode(), boardShown: boardAvailable() });
+    this.handing = false; // the handover to a new map or car is on (GameScene.handOver)
+    this.screen.show({ ...this.result, balance: Garage.coins, adMode: PlatformManager.rewardedAdMode(), boardShown: boardAvailable(), shareShown: PlatformManager.canShare() });
     // A short delay, so a key or tap meant for steering doesn't skip the results by accident.
     this.readyAt = this.time.now + 600;
     this.pointAtGarage();
-    // The Hypercar just won: HYPERCAR WON! for a moment, then straight to it in the garage, chosen (PRIZE).
-    // BACK there comes back here, to the coins and RETRY.
-    if (this.result.carWonId && !this.result.handedOver) {
+    // A map unlocked or the Hypercar won: WINTER UNLOCKED! (or HYPERCAR WON!) for a moment, then straight on to it,
+    // the car waiting on the road (HANDOVER). RESULTS there comes back here, to the coins and RETRY.
+    if (this.result.handover && !this.result.handedOver) {
       this.result.handedOver = true;
-      this.time.delayedCall(PRIZE.revealSeconds * 1000, () => this.openGarage({ show: this.result.carWonId, won: true }));
+      this.handoverTimer = this.time.delayedCall(HANDOVER.revealSeconds * 1000, () => this.handOver());
     }
     this.events.once('shutdown', () => {
       Guide.hide();
@@ -54,8 +56,39 @@ export class GameOverScene extends Phaser.Scene {
     if (this.result.garagePointer) Guide.point(this.screen.garageButton, null, { below: true });
   }
 
+  // The player chose something else on the results first (the garage, the board, an ad): the results stay.
+  cancelHandover() {
+    if (this.handoverTimer) this.handoverTimer.remove(false);
+    this.handoverTimer = null;
+  }
+
+  handOver() {
+    this.handoverTimer = null;
+    if (this.adBusy || boardOpen() || this.screen.node.hidden || !this.scene.isActive()) return; // busy: the results stay
+    Guide.hide();
+    this.handing = true;
+    this.screen.hide();
+    this.scene.get('GameScene').handOver(this.result.handover);
+  }
+
+  // RESULTS on the way to the new map or car.
+  backFromHandover() {
+    this.handing = false;
+    this.screen.node.hidden = false;
+    this.screen.showCoins(Garage.coins);
+    this.readyAt = this.time.now + 400;
+    this.pointAtGarage();
+  }
+
+  // Where the platform can share (Bridge), or the browser's share sheet when there is no platform.
+  share() {
+    if (this.adBusy || this.handing) return;
+    this.audio.play('click');
+    PlatformManager.share(SHARE.id, SHARE.local.replace('{t}', formatClock(this.result.summary.time)));
+  }
+
   update(time) {
-    if (time < this.readyAt || this.adBusy || boardOpen() || this.screen.node.hidden) return;
+    if (this.handing || time < this.readyAt || this.adBusy || boardOpen() || this.screen.node.hidden) return;
     const command = this.controls.getCommand();
     if (command.confirmPressed || command.restartPressed) this.retry();
   }
@@ -64,6 +97,7 @@ export class GameOverScene extends Phaser.Scene {
   async doubleCoins() {
     const result = this.result;
     if (this.adBusy || result.doubled) return;
+    this.cancelHandover();
     this.adBusy = true;
     this.audio.play('click');
     this.screen.setDoubleState('busy');
@@ -90,6 +124,7 @@ export class GameOverScene extends Phaser.Scene {
   // The HARD START leaderboard (ui/Leaderboard.js), over the results; BACK comes back to them.
   openBoard() {
     if (this.adBusy || this.screen.node.hidden) return;
+    this.cancelHandover();
     Guide.hide();
     openLeaderboard({
       under: this.screen,
@@ -104,6 +139,7 @@ export class GameOverScene extends Phaser.Scene {
   // options: show (a car to open on), won (it has just been won).
   openGarage(options = {}) {
     if (this.adBusy || !this.scene.isActive() || boardOpen()) return;
+    this.cancelHandover();
     this.audio.play('click');
     Guide.hide();
     this.result.garagePointer = false;

@@ -56,6 +56,7 @@ export class UIScene extends Phaser.Scene {
     on('shields', (left, max) => this.hud.setShields(left, max));
     on('countdown', (value) => this.hud.setCount(value));
     on('tip', (tip) => this.hud.showTip(tip));
+    on('goal', (text) => this.hud.setGoal(text));
     on('wanted', (level, call) => this.hud.setWanted(level, call));
     on('steer-hint', (on) => this.hud.setSteerHint(on, this.touch));
     on('run-over', () => this.hud.show(false));
@@ -75,6 +76,8 @@ export class UIScene extends Phaser.Scene {
     this.closeOffer(null);
     this.hud.clearToasts();
     this.hud.setRecord(Maps.bestTime(Maps.selected));
+    this.hud.nextRefresh = 0;
+    this.hud.update(0, 0, 0); // a run waiting for its first touch shows 0, not the last run's time
     this.hud.show(true);
   }
 
