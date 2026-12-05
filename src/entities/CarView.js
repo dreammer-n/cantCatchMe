@@ -57,6 +57,7 @@ export class CarView {
     this.wasFalling = false;
     this.frozen = false;
     this.dark = false;
+    this.scaredTint = null;
     this.shownScale = 1;
     this.setLook(look);
   }
@@ -75,6 +76,15 @@ export class CarView {
     this.dark = dark;
     if (this.frozen) return;
     if (dark) this.sprite.setTint(PALETTE.stalled);
+    else this.sprite.clearTint();
+  }
+
+  // Running from HUNTER: blue, or its own colours on the flashes as it runs out (white: true). Frozen or dark wins.
+  setScared(scared, white = false) {
+    const tint = scared && !white ? PALETTE.scared : null;
+    if (tint === this.scaredTint || this.frozen || this.dark) return;
+    this.scaredTint = tint;
+    if (tint) this.sprite.setTint(tint);
     else this.sprite.clearTint();
   }
 

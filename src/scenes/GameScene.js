@@ -9,6 +9,8 @@ import {
   GOALS,
   PRIZE,
   HANDOVER,
+  CASH,
+  HUNTER,
   GUIDE,
   MENU_CAMERA,
   TITLE_PATROL,
@@ -61,7 +63,7 @@ import { bakeMesh, cssColor, releaseOtherViews } from '../render/lowpoly.js';
 import { buildLayout, chunkCoord, groundKindAt } from '../systems/WorldLayout.js';
 import { projection } from '../render/projection.js';
 import { Coach } from './Coach.js';
-import { DIE_ROLLS, luckyDie } from '../render/propModels.js';
+import { COIN_RADIUS, DIE_ROLLS, cashCoin, luckyDie } from '../render/propModels.js';
 import { Scenery } from '../render/Scenery.js';
 import { SirenBeams } from '../render/SirenBeams.js';
 import { ChaseSimulation } from '../systems/ChaseSimulation.js';
@@ -135,6 +137,7 @@ export class GameScene extends Phaser.Scene {
     this.powerFx = new PowerFx(this, this.layers);
     this.coach = new Coach(this, this.layers);
     this.createCrate();
+    this.createCash();
     this.absorb = null; // the die sinking into the car after a pickup
 
     this.wheels = [
@@ -233,6 +236,7 @@ export class GameScene extends Phaser.Scene {
     this.sim.chunks.setLayout(buildLayout(WORLD.seed, map));
     this.scenery.reload(map);
     this.bakeCrate();
+    this.bakeCash();
     this.helicopterView.redraw();
     this.jetView.redraw();
   }
@@ -754,6 +758,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePatrol(time, dt);
     this.updateTiresAndFires(gameDt * 1000);
     this.updateCrate(time, dt);
+    this.updateCash(time);
     this.scenery.syncCones(this.sim.cones);
     this.scenery.syncPillars(this.sim.powerUps.pillars);
     this.scenery.syncSpikes(this.sim.spikeStrips);
@@ -915,6 +920,19 @@ export class GameScene extends Phaser.Scene {
           this.toast('CHOPPER DOWN!', 'combo');
           break;
         }
+        case 'cash':
+          this.effects.softPop(e.x, e.y, PALETTE.coinFace);
+          this.audio.play('click', 0.35); // a stand-in until a coin sound of its own comes
+          break;
+        case 'bounty':
+          this.toast(`BOUNTY +${e.coins}`, 'combo');
+          break;
+        case 'paceUp':
+          this.toast('SPEED UP!', 'near');
+          break;
+        case 'crateGone':
+          this.effects.softPop(e.x, e.y, PALETTE.crateGlow);
+          break;
         case 'pickup':
           this.startAbsorb(e);
           this.game.events.emit('power-ready', POWERUP.names[e.kind]);
@@ -1048,7 +1066,10 @@ export class GameScene extends Phaser.Scene {
   onPowerUsed(e) {
     if (e.kind !== 'shockwave') this.toast(`${POWERUP.names[e.kind]}!`, 'power');
     for (const sound of POWERUP.sounds[e.kind]) this.audio.play(sound);
-    if (e.kind === 'giant') {
+    if (e.kind === 'hunter') {
+      this.effects.shockwave(e.x, e.y, HUNTER.reach * 0.35, 0.5, PALETTE.scared);
+      this.rig.addTrauma(TRAUMA.pulse);
+    } else if (e.kind === 'giant') {
       this.effects.titanStomp(e.x, e.y);
       this.rig.addTrauma(TRAUMA.giant);
     } else if (e.kind === 'freeze') {
@@ -1102,6 +1123,10 @@ export class GameScene extends Phaser.Scene {
       if (!police.view) continue;
       const dark = police.alive && police.stalled > 0;
       police.view.setDark(dark);
+      // HUNTER: fleeing police flash blue, then white as it runs out.
+      const hunter = this.sim.powerUps;
+      const ending = hunter.hunterTime < HUNTER.flashSeconds && Math.floor(time / 130) % 2 === 0;
+      police.view.setScared(police.alive && police.scared, ending);
       if (dark && police.view.sprite.visible && Math.random() < 0.18) this.effects.sparksAt(police.model.x, police.model.y, 2);
     }
     const decoy = this.sim.decoy;
@@ -1294,6 +1319,7 @@ export class GameScene extends Phaser.Scene {
     this.crateShadow = this.add.image(0, 0, '__DEFAULT').setAlpha(RENDER.shadowAlpha).setDepth(DEPTH.shadows);
     this.crateBody = this.add.image(0, 0, '__DEFAULT');
     this.bakeCrate();
+    this.bakeCash();
     this.hideCrate();
   }
 
@@ -1382,6 +1408,58 @@ export class GameScene extends Phaser.Scene {
       .setDepth(depthAt(crate.x, crate.y));
   }
 
+  // ------------------------------------------------------------------------------------------
+  // Cash on the road (CASH): spinning gold coins, a pool of images
+  // ------------------------------------------------------------------------------------------
+
+  createCash() {
+    this.coinImages = Array.from({ length: CASH.pool }, () => ({
+      body: this.add.image(0, 0, '__DEFAULT').setVisible(false),
+      shadow: this.add.image(0, 0, '__DEFAULT').setAlpha(RENDER.shadowAlpha * 0.7).setDepth(DEPTH.shadows).setVisible(false),
+    }));
+    this.bakeCash();
+  }
+
+  // Eight turns of the coin over half a turn (it looks the same from either side). `fixed:` drawings: a map change keeps them.
+  bakeCash() {
+    if (!this.coinImages) return;
+    this.coinFrames = Array.from({ length: 8 }, (_, i) => bakeMesh(this, `fixed:coin:${i}:${projection.key}`, cashCoin(), (i * Math.PI) / 8, projection, 'body'));
+    this.coinShadow = bakeMesh(this, `fixed:coin:${projection.key}:shadow`, cashCoin(), Math.PI / 4, projection, 'shadow');
+    for (const image of this.coinImages) image.shadow.setTexture(this.coinShadow.key).setOrigin(this.coinShadow.originX, this.coinShadow.originY).setScale(1 / this.coinShadow.scale);
+  }
+
+  updateCash(time) {
+    const coins = this.sim.cash.coins;
+    const show = this.mode !== 'attract';
+    const lift = projection.lift;
+    for (let i = 0; i < coins.length; i += 1) {
+      const coin = coins[i];
+      const image = this.coinImages[i];
+      if (!show || !coin.active) {
+        if (image.body.visible) {
+          image.body.setVisible(false);
+          image.shadow.setVisible(false);
+        }
+        continue;
+      }
+      projection.toScreen(coin.x, coin.y, 0, screenPoint);
+      const onScreen = screenPoint.x > this.view.x - 60 && screenPoint.x < this.view.right + 60 && screenPoint.y > this.view.y - 60 && screenPoint.y < this.view.bottom + 60;
+      image.body.setVisible(onScreen);
+      image.shadow.setVisible(onScreen);
+      if (!onScreen) continue;
+      const turn = time / CASH.spinMs + coin.phase;
+      const frame = this.coinFrames[Math.floor((turn - Math.floor(turn)) * 8) % 8];
+      const z = CASH.height + Math.sin(turn * Math.PI * 2) * CASH.bob - COIN_RADIUS * 0.15;
+      image.shadow.setPosition(screenPoint.x, screenPoint.y);
+      image.body
+        .setTexture(frame.key)
+        .setOrigin(frame.originX, frame.originY)
+        .setScale(1 / frame.scale)
+        .setPosition(screenPoint.x, screenPoint.y - z * lift)
+        .setDepth(depthAt(coin.x, coin.y));
+    }
+  }
+
   // A world position in canvas pixels. For things drawn over the world by UIScene.
   pointOnCanvas(x, y, z, out) {
     const camera = this.cameras.main;
@@ -1452,6 +1530,7 @@ export class GameScene extends Phaser.Scene {
       if (police.view) police.view.setLook(police.alive ? this.lookFor(police) : this.wreckLookFor(police));
     }
     this.bakeCrate();
+    this.bakeCash();
     this.helicopterView.redraw();
     this.jetView.redraw();
     releaseOtherViews(this, projection.key);

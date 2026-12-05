@@ -49,6 +49,7 @@ export class Car {
     this.isFalling = false; // over a hole: no steering, no engine (see fall)
     this.boost = 1; // TURBO: top speed ...
     this.boostAccel = 1; // ... and acceleration, as shares of the car's own
+    this.pace = 1; // the run speeding up (RUN_PACE): top speed and pull, set every step by the simulation
     this.ghost = false; // PHANTOM: passes through cars and solid props (not holes)
     this.air = 0; // seconds left in the air, off a ramp (only the drawing lifts the car)
     this.surface = null; // the ground under the car's middle: null, 'ice' or 'sand' (SURFACES), set by the collisions
@@ -120,8 +121,8 @@ export class Car {
     forward -= (h.slideScrub * Math.abs(lateral) + h.deepSlideScrub * deepSlide) * ground.scrub * dt;
 
     // Engine always drives toward top speed (no brake, no reverse). Tires on a curb find little traction.
-    const drive = (this.onCurb ? h.acceleration * h.curbEngineShare : h.acceleration) * this.boostAccel * ground.drive * (1 - (1 - FLAT_TIRE.accelShare) * flat) * (1 - h.slideEngineLoss * slide);
-    let topSpeed = h.topSpeed * this.boost * ground.speed * (1 - (1 - FLAT_TIRE.topSpeedShare) * flat);
+    const drive = (this.onCurb ? h.acceleration * h.curbEngineShare : h.acceleration) * this.boostAccel * this.pace * ground.drive * (1 - (1 - FLAT_TIRE.accelShare) * flat) * (1 - h.slideEngineLoss * slide);
+    let topSpeed = h.topSpeed * this.boost * this.pace * ground.speed * (1 - (1 - FLAT_TIRE.topSpeedShare) * flat);
     // Top speed covers the whole car, forward and sideways together: a turn can't add speed.
     if (h.slideCountsAsSpeed) topSpeed = Math.sqrt(Math.max(0, topSpeed * topSpeed - lateral * lateral));
     if (forward < topSpeed) forward = Math.min(topSpeed, forward + drive * dt);

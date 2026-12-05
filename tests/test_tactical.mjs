@@ -577,10 +577,11 @@ function roadblockSim() {
   check('spike strips and traffic barrels both fall', kinds.has('spikes') && kinds.has('barrels'), [...kinds].join(' '));
 }
 {
-  // A spike strip: lands as a real strip, at the angle it was dropped at.
+  // A spike strip: lands as a real strip, at the angle it was dropped at. At 3:00 everything is faster (RUN_PACE):
+  // the car is launched at that speed, as it would be driving by then.
   const s = quiet();
-  drive(s, 3000, 3000);
   s.time = HELICOPTER.firstAt;
+  drive(s, 3000, 3000, 0, 300 * s.paceNow);
   s.helicopter.arrive(s);
   s.helicopter.nextDrop = 0;
   run(s, 1 / 60);
@@ -624,6 +625,7 @@ function roadblockSim() {
   check('driving into one knocks it flying', hit.some((e) => e.type === 'barrelHit' && e.player) && middle.hit && !middle.shape);
   check('and costs some speed, but no crash', b.state === 'running', `${speedBefore.toFixed(0)}, ${b.state}`);
   const slowed = quiet();
+  slowed.time = b.time; // the same pace as the other
   drive(slowed, 3000, 3000, 0, 300);
   run(slowed, 1.2);
   check('slower than without the barrel', startY - b.player.y < 3000 - slowed.player.y - 10, `${(startY - b.player.y).toFixed(0)} against ${(3000 - slowed.player.y).toFixed(0)} units`);

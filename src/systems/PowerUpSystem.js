@@ -1,12 +1,15 @@
-import { BLACKOUT, DECOY, FLAMER, FREEZE, GIANT, PHANTOM, PILLARS, POWERUP, SLICK, TURBO, HELICOPTER } from '../config/tuning.js';
+import { BLACKOUT, DECOY, FLAMER, FREEZE, GIANT, HUNTER, PHANTOM, PILLARS, POWERUP, SLICK, TURBO, HELICOPTER } from '../config/tuning.js';
 import { degToRad, headingOf, lerp } from '../utils/math.js';
 import { CAR_REACH } from './CollisionSystem.js';
+import { nearestRoadPoint } from './WorldLayout.js';
+
+const road = { x: 0, y: 0, northSouth: true };
 
 // The lucky die and what it gives. States:
-//   no die -> a die chasing the player from the moment it appears -> an item is held (at most one, and
-//   it fires by itself after a few seconds) -> used -> no die ...
-// A new die only appears while the player isn't holding an item, ahead of the player. The bouncing is
-// only drawn (GameScene.updateCrate); here it just follows the car.
+//   no die -> a die on the road ahead, waiting to be driven into (a lesson's die chases the car instead) -> an item
+//   is held (at most one, until the player uses it) -> used -> no die ...
+// A new die only appears while the player isn't holding an item. A die left behind goes, and another comes sooner.
+// The bouncing is only drawn (GameScene.updateCrate).
 // Effects that outlast the moment of use (Giant, Flamer, the pillars, Turbo, the oil, the decoy, the ghost) run in
 // tick(). effect: the item now working and how long it has left, for the timer ring on screen.
 export class PowerUps {
@@ -37,6 +40,7 @@ export class PowerUps {
     this.nextPuddle = 0;
     this.decoyTime = 0;
     this.phantomTime = 0;
+    this.hunterTime = 0;
     this.effect = null;
     for (const pillar of this.pillars) this.clearPillar(sim, pillar);
     for (const patch of this.patches) patch.active = false;
@@ -67,11 +71,16 @@ export class PowerUps {
         this.give(this.nextKind || this.pickKind(sim.rng));
         this.nextKind = null;
         sim.emit('pickup', { x: crate.x, y: crate.y, kind: this.kind });
-      } else {
-        // It follows the car's tail until it catches up.
+      } else if (this.nextKind) {
+        // A lesson's die follows the car's tail until it catches up, so the lesson can't be missed.
         const step = Math.min(distance, (player.speed + POWERUP.homingSpeed) * dt);
         crate.x += ((player.x - crate.x) / Math.max(1, distance)) * step;
         crate.y += ((player.y - crate.y) / Math.max(1, distance)) * step;
+      } else if (crate.age > POWERUP.lifeSeconds || distance > POWERUP.loseDistance) {
+        // Missed: it goes, and the next one comes sooner.
+        crate.active = false;
+        this.timer = POWERUP.missedRetry;
+        sim.emit('crateGone', { x: crate.x, y: crate.y });
       }
       return;
     }
@@ -112,8 +121,14 @@ export class PowerUps {
     for (let i = 0; i < POWERUP.attempts; i += 1) {
       const heading = travel + (sim.rng() * 2 - 1) * degToRad(POWERUP.aheadAngleDeg);
       const distance = lerp(POWERUP.minDistance, POWERUP.maxDistance, sim.rng());
-      const x = player.x + Math.sin(heading) * distance;
-      const y = player.y - Math.cos(heading) * distance;
+      let x = player.x + Math.sin(heading) * distance;
+      let y = player.y - Math.cos(heading) * distance;
+      // On a road, where it can be driven to (a lesson's die chases the car, so it can be anywhere).
+      if (!this.nextKind) {
+        nearestRoadPoint(x, y, road);
+        x = road.x;
+        y = road.y;
+      }
       if (sim.world.isClear(x, y, POWERUP.clearance)) {
         Object.assign(this.crate, { active: true, x, y, age: 0 });
         return true;
@@ -163,8 +178,13 @@ export class PowerUps {
     } else if (kind === 'phantom') {
       this.phantomTime = PHANTOM.seconds;
       player.ghost = true;
+    } else if (kind === 'hunter') {
+      this.hunterTime = HUNTER.seconds;
+      for (const police of sim.police) {
+        if (police.alive && !police.parked && Math.hypot(police.model.x - player.x, police.model.y - player.y) <= HUNTER.reach) police.scare();
+      }
     }
-    const lasts = { giant: GIANT.seconds, freeze: FREEZE.seconds, pillars: PILLARS.seconds, flamer: FLAMER.seconds, turbo: TURBO.seconds, slick: SLICK.seconds, decoy: DECOY.seconds, blackout: BLACKOUT.seconds, phantom: PHANTOM.seconds };
+    const lasts = { giant: GIANT.seconds, freeze: FREEZE.seconds, pillars: PILLARS.seconds, flamer: FLAMER.seconds, turbo: TURBO.seconds, slick: SLICK.seconds, decoy: DECOY.seconds, blackout: BLACKOUT.seconds, phantom: PHANTOM.seconds, hunter: HUNTER.seconds };
     this.effect = lasts[kind] ? { kind, left: lasts[kind], total: lasts[kind] } : null;
     sim.emit('power', { kind, x: player.x, y: player.y });
     return true;
@@ -193,6 +213,7 @@ export class PowerUps {
     this.tickSlick(sim, dt, running);
     this.tickDecoy(sim, dt);
     this.tickPhantom(sim, dt, running);
+    this.tickHunter(sim, dt, running);
     if (this.effect) {
       this.effect.left -= dt;
       if (this.effect.left <= 0) this.effect = null;
@@ -202,6 +223,21 @@ export class PowerUps {
   // The item working now, with the share of its time left (1 = just used), or null.
   activeEffect() {
     return this.effect ? { kind: this.effect.kind, share: Math.max(0, this.effect.left / this.effect.total) } : null;
+  }
+
+  // ---- Hunter -------------------------------------------------------------------------------
+
+  // While it lasts, police that were scared off keep running; then they turn and chase again at once.
+  get hunting() {
+    return this.hunterTime > 0;
+  }
+
+  tickHunter(sim, dt, running) {
+    if (this.hunterTime <= 0) return;
+    this.hunterTime = running ? this.hunterTime - dt : 0;
+    if (this.hunterTime > 0) return;
+    this.hunterTime = 0;
+    for (const police of sim.police) if (police.scared) police.calm();
   }
 
   // ---- Turbo --------------------------------------------------------------------------------

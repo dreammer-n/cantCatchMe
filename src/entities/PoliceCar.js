@@ -1,5 +1,5 @@
 import { Car } from './Car.js';
-import { BEARCAT, COLLISION, FREEZE, POLICE_HANDLING, ROADBLOCK, SPAWN } from '../config/tuning.js';
+import { BEARCAT, COLLISION, FREEZE, HUNTER, POLICE_HANDLING, ROADBLOCK, SPAWN } from '../config/tuning.js';
 
 // One police car: the shared driving model plus pursuit state. No drawing here; the game scene
 // attaches a CarView while the car is on the map (`view`). Objects are reused (pooled).
@@ -65,6 +65,8 @@ export class PoliceCar {
     this.spinSteer = 0;
     this.stalled = 0; // seconds with a dead engine left (BLACKOUT)
     this.lured = false; // chasing the decoy instead of the player
+    this.scared = false; // running from the player (HUNTER)
+    this.model.boost = 1;
     this.aimSide = aimSide; // -1..1: which side of the player this car aims for
     this.retarget = 0;
     this.targetX = x;
@@ -98,6 +100,19 @@ export class PoliceCar {
     this.model.grip = grip;
   }
 
+  // HUNTER: it turns and runs, a little slower than usual, choosing where to go at once.
+  scare() {
+    this.scared = true;
+    this.model.boost = HUNTER.fleeSpeedShare;
+    this.retarget = 0;
+  }
+
+  calm() {
+    this.scared = false;
+    this.model.boost = 1;
+    this.retarget = 0;
+  }
+
   stall(seconds) {
     this.stalled = seconds;
   }
@@ -113,6 +128,8 @@ export class PoliceCar {
     this.spinning = 0;
     this.stalled = 0;
     this.lured = false;
+    this.scared = false;
+    this.model.boost = 1;
     this.model.plowing = false;
     this.state = 'wreck';
     this.cause = cause;

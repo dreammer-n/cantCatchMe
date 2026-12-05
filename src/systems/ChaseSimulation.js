@@ -2,11 +2,12 @@ import { Car } from '../entities/Car.js';
 import { Airstrike } from '../entities/Airstrike.js';
 import { Helicopter } from '../entities/Helicopter.js';
 import { PoliceCar } from '../entities/PoliceCar.js';
-import { PARKED_CARS, handlingFor, CAR_SIZE, AIRSTRIKE, ARMOR, RAMP, BEARCAT, BLACKOUT, SLICK, COLLISION, CONES, CRASH, EXPLOSION, FLAT_TIRE, FREEZE, GIANT, NEAR_MISS, PHYSICS, PILLARS, POLICE, REVIVE, ROADBLOCK, START, VOID, WRECK, WRECK_KNOCK, CHUNKS, HELICOPTER, HELICOPTER_COVER, WORLD, WOODS_MAP } from '../config/tuning.js';
-import { createRng, wrapAngle } from '../utils/math.js';
+import { PARKED_CARS, handlingFor, CAR_SIZE, AIRSTRIKE, ARMOR, RAMP, BEARCAT, BLACKOUT, SLICK, COLLISION, CONES, CRASH, EXPLOSION, FLAT_TIRE, FREEZE, GIANT, NEAR_MISS, PHYSICS, PILLARS, POLICE, REVIVE, ROADBLOCK, START, VOID, WRECK, WRECK_KNOCK, CHUNKS, HELICOPTER, HELICOPTER_COVER, HUNTER, RUN_PACE, WORLD, WOODS_MAP } from '../config/tuning.js';
+import { createRng, tableLookup, wrapAngle } from '../utils/math.js';
+import { Cash } from './CashSystem.js';
 import { ChunkManager, resetCone } from './ChunkManager.js';
 import { CAR_REACH, StaticWorld, carContact, collideCars, collideWithWorld, keepInsideHole, rampHeightAt, rampSurfaceAt } from './CollisionSystem.js';
-import { steerPolice } from './PolicePursuit.js';
+import { fleePolice, steerPolice } from './PolicePursuit.js';
 import { PowerUps } from './PowerUpSystem.js';
 import { RunStats } from './ScoreSystem.js';
 import { NORMAL_PACE, SpawnDirector, fragilityAt, isOnScreen, toughnessAt } from './SpawnSystem.js';
@@ -36,6 +37,8 @@ export class ChaseSimulation {
     this.helicopter = new Helicopter();
     this.airstrike = new Airstrike();
     this.shattering = [];
+    this.hunted = []; // police rammed this step during HUNTER, wrecked after the collision sweep
+    this.cash = new Cash();
     this.spikeStrips = Array.from({ length: ROADBLOCK.maxSpikes }, () => ({ active: false, x: 0, y: 0, heading: 0, time: 0, shape: null }));
     this.stats = new RunStats();
     this.events = [];
@@ -105,6 +108,8 @@ export class ChaseSimulation {
     this.powerUps.reset(this);
     this.helicopter.reset(this);
     this.airstrike.reset();
+    this.cash.reset();
+    this.paceStep = 0; // how many of RUN_PACE's steps the run has passed (SPEED UP! at each new one)
     for (const strip of this.spikeStrips) this.removeSpikeStrip(strip);
     this.stats.reset();
     this.events.length = 0;
@@ -155,9 +160,17 @@ export class ChaseSimulation {
     return this.events;
   }
 
+  // Everything's speed at this point of the run (RUN_PACE): the player, the decoy and the police alike.
+  get paceNow() {
+    return tableLookup(RUN_PACE.speed, this.time);
+  }
+
   substep(dt, steer, view) {
     const running = this.state === 'running';
     const player = this.player;
+    const pace = this.paceNow;
+    player.pace = pace;
+    this.decoy.car.pace = pace;
 
     // 1. Driving.
     if (player.isFalling) {
@@ -218,7 +231,9 @@ export class ChaseSimulation {
       this.checkPinned(dt);
       this.checkNearMisses(dt);
       this.powerUps.update(this, dt);
+      this.cash.update(this, dt, view);
       this.spawner.update(this, dt, view);
+      this.checkPace();
     }
     this.stats.update(dt);
     this.updatePoliceLife(dt, view);
@@ -309,6 +324,7 @@ export class ChaseSimulation {
 
   drivePolice(police, dt) {
     const car = police.model;
+    car.pace = this.paceNow;
     if (car.air > 0) {
       this.fly(car, dt, police);
       police.age += dt;
@@ -330,6 +346,9 @@ export class ChaseSimulation {
       car.grip = Math.min(car.grip, SLICK.grip);
       car.stepFor(police.spinSteer, dt, PHYSICS.maxStepSeconds);
       police.spinning -= dt;
+    } else if (police.scared) {
+      fleePolice(police, this.player, dt, this.rng, this.world);
+      car.stepFor(police.steer, dt, PHYSICS.maxStepSeconds);
     } else {
       const target = police.lured && this.decoy.active ? this.decoy.car : this.player;
       steerPolice(police, target, dt, this.rng, this.world);
@@ -388,11 +407,19 @@ export class ChaseSimulation {
         if ((player.ghost || player.air > 0) && (a.isPlayer || b.isPlayer)) continue;
         if (b.model.isFalling || Math.abs(b.model.y - a.model.y) > reach) continue;
         const ice = this.frozenAgainstPlayer(a, b);
+        const prey = this.preyAgainstPlayer(a, b);
         const wreck = this.wreckAgainstPlayer(a, b);
         const { vx, vy, heading, angularVelocity } = player;
         const impact = collideCars(a.model, b.model);
         if (carContact.touched && player.crushing && (a.isPlayer || b.isPlayer)) {
           this.crush(a.isPlayer ? b : a);
+        } else if (prey && carContact.touched) {
+          // HUNTER: the police car is rammed off the road; the player barely slows.
+          player.vx = vx * HUNTER.keep;
+          player.vy = vy * HUNTER.keep;
+          player.heading = heading;
+          player.angularVelocity = angularVelocity;
+          if (!this.hunted.includes(prey)) this.hunted.push(prey);
         } else if (ice && impact > FREEZE.shatterImpact) {
           // The ice gives way, so the player doesn't bounce off it: undo the collision's shove.
           player.vx = vx * FREEZE.shatterKeep;
@@ -409,6 +436,32 @@ export class ChaseSimulation {
     }
     // Removed after the loop, which is still walking the list of bodies.
     while (this.shattering.length) this.shatter(this.shattering.pop());
+    while (this.hunted.length) this.ram(this.hunted.pop());
+  }
+
+  // During HUNTER, any police car the player touches is prey (a parked one too), in a run still going.
+  preyAgainstPlayer(a, b) {
+    if (this.state !== 'running' || !this.powerUps.hunting) return null;
+    const other = a.isPlayer ? b : b.isPlayer ? a : null;
+    return other && other.alive ? other : null;
+  }
+
+  // A police car rammed during HUNTER: wrecked, and its bounty paid.
+  ram(police) {
+    if (!police.alive) return;
+    const { x, y } = police.model;
+    this.wreckPolice(police, 'hunted');
+    this.stats.bounty += HUNTER.bounty;
+    this.emit('bounty', { x, y, coins: HUNTER.bounty });
+  }
+
+  // SPEED UP! each time the run reaches a new step of RUN_PACE (not the first, at the start).
+  checkPace() {
+    let step = 0;
+    while (step < RUN_PACE.speed.length && RUN_PACE.speed[step][0] <= this.time) step += 1;
+    if (step <= this.paceStep) return;
+    this.paceStep = step;
+    if (step > 1) this.emit('paceUp', { pace: this.paceNow });
   }
 
   // The frozen police car in this pair, if the other one is the player, in a run still going.
@@ -612,7 +665,8 @@ export class ChaseSimulation {
         car.vx += (dx / Math.max(1, distance)) * push;
         car.vy += (dy / Math.max(1, distance)) * push;
       }
-      if (!blast.player && this.state === 'running' && !this.player.isFalling && !this.player.crushing) {
+      // Not while HUNTER is on: ramming a car blows it up right beside the player, who drives on through.
+      if (!blast.player && this.state === 'running' && !this.player.isFalling && !this.player.crushing && !this.powerUps.hunting) {
         const dx = this.player.x - blast.x;
         const dy = this.player.y - blast.y;
         const distance = Math.hypot(dx, dy);

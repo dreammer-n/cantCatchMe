@@ -1,6 +1,6 @@
 import { COLLISION, PALETTE, PILLARS, RAMP, RENDER, ROADBLOCK, SCENERY, WOODS_MAP, WORLD } from '../config/tuning.js';
 import { glyphBars, glyphWidth } from './blockFont.js';
-import { box, decal, faceted, frustum, glowing, ngon, rect, shadeColor, shell } from './lowpoly.js';
+import { box, decal, faceted, frustum, glowing, ngon, rect, roundWheel, shadeColor, shell } from './lowpoly.js';
 import { sedan } from './playerCars.js';
 
 // Low-poly placeholder props, built from a few solids each. Original designs.
@@ -615,6 +615,13 @@ export function luckyDie(roll = 0) {
   const cap = frustum(rect(0, 0, DIE_SIZE, DIE_SIZE), rect(0, 0, DIE_SIZE - bevel * 2, DIE_SIZE - bevel * 2), DIE_SIZE - bevel, DIE_SIZE, PALETTE.crate, 1);
   dieSpots(cap, 'top', top);
   return [body, cap];
+}
+
+// A gold coin standing on its edge (CASH): a thin disc, a lighter face with a darker middle. Drawn at several
+// turns so it spins (GameScene.updateCash).
+export const COIN_RADIUS = 20;
+export function cashCoin() {
+  return [roundWheel({ x0: -4, x1: 4, y: 0, radius: COIN_RADIUS, color: PALETTE.coin, hub: PALETTE.coinFace, side: 1, sides: 12 })];
 }
 
 // One giant block letter, standing on a plinth. Bars are painted far ones first, so nearer ones cover

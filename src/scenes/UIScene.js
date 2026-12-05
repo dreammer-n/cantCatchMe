@@ -77,7 +77,7 @@ export class UIScene extends Phaser.Scene {
     this.hud.clearToasts();
     this.hud.setRecord(Maps.bestTime(Maps.selected));
     this.hud.nextRefresh = 0;
-    this.hud.update(0, 0, 0); // a run waiting for its first touch shows 0, not the last run's time
+    this.hud.update(0, 0, 0, 0); // a run waiting for its first touch shows 0, not the last run's time
     this.hud.show(true);
   }
 
@@ -91,7 +91,7 @@ export class UIScene extends Phaser.Scene {
       else if (command.restartPressed) this.restartRun();
     }
     const sim = this.world.sim;
-    if (running || this.world.mode === 'crashed') this.hud.update(sim.stats.time, sim.stats.distance, sim.stats.wrecks);
+    if (running || this.world.mode === 'crashed') this.hud.update(sim.stats.time, sim.stats.distance, sim.stats.wrecks, sim.stats.cash + sim.stats.bounty);
     const effect = running ? sim.powerUps.activeEffect() : null;
     const power = sim.powerUps;
     if (running && power.held && !effect) {

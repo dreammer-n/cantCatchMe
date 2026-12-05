@@ -173,6 +173,7 @@ export const MISSIONS = {
     combo: { text: 'GET A {n}X COMBO', run: true, targets: [2, 3, 3, 4, 5, 6], reward: [60, 100, 120, 180, 260, 380] },
     nearMiss: { text: '{n} CLOSE CALLS IN ONE RUN', run: true, targets: [3, 5, 8, 12, 16, 22], reward: [50, 80, 120, 170, 240, 340] },
     distance: { text: 'DRIVE {n} M IN ONE RUN', run: true, targets: [300, 500, 800, 1200, 1800, 2600], reward: [50, 80, 120, 180, 260, 380] },
+    cash: { text: 'COLLECT {n} CASH IN ONE RUN', run: true, targets: [20, 40, 60, 90, 130, 180], reward: [60, 90, 140, 200, 280, 400] },
     map: { text: 'SURVIVE {n} SECONDS ON {map}', run: true, targets: [20, 35, 50, 75, 100, 140], reward: [70, 110, 160, 230, 320, 450] },
     powers: { text: 'USE {n} POWER-UPS', run: false, targets: [2, 4, 6, 10, 15, 22], reward: [60, 100, 150, 220, 300, 420] },
     totalWrecks: { text: 'WRECK {n} POLICE IN TOTAL', run: false, targets: [15, 30, 60, 100, 160, 250], reward: [70, 120, 180, 260, 360, 500] },
@@ -396,6 +397,8 @@ export const TUTORIAL = {
     flat: { head: 'FLAT TIRE!', body: 'HOLD IT STRAIGHT' },
     helicopter: { head: 'CHOPPER!', body: 'BLACKOUT DOWNS IT, OR OUTLAST IT' },
     jets: { head: 'JETS!', body: 'KEEP OUT OF THE RED CIRCLES' },
+    hunter: { head: 'HUNTER!', body: 'RAM THEM FOR BONUS COINS' },
+    cash: { head: 'CASH!', body: 'GRAB IT FOR COINS', basic: true },
   },
 };
 
@@ -1343,15 +1346,49 @@ export const CURB = {
 };
 
 // [TUNE] The lucky die: it bounces after the car from the moment it appears, and gives a random item.
+// [TUNE] Cash on the road (owner, 2026-12-05: "give us something to aim for"): trails of gold coins laid along a road
+// ahead, out of sight, every few seconds. Each pays `value` coins on top of the run's own (coinsForRun), shown in
+// the HUD as CASH. Not during a lesson of the first drive. Drawing: spinning coins (GameScene.updateCash).
+export const CASH = {
+  value: 2,
+  perTrail: 6,
+  spacing: 46, // along the road
+  firstAt: 5, // seconds into a run
+  everyMin: 4, // seconds between trails
+  everyMax: 7,
+  ahead: [850, 1350], // how far ahead of the car, along its way
+  lane: 45, // on the road's middle, or in a lane this far off it
+  clearance: 26,
+  radius: 46, // collected within this of the car's middle (x the car's size)
+  pool: 36,
+  lifeSeconds: 40, // a coin left behind goes after this long ...
+  loseDistance: 2200, // ... or once this far from the car
+  height: 20, // floating above the road (drawing only)
+  bob: 4,
+  spinMs: 900, // one turn (drawing only)
+};
+
+// [TUNE] Everything speeds up as a run goes on (owner, 2026-12-05: "one speed gets boring"): the player's car and the
+// police, by the same share, so the chase keeps its balance but gets wilder. x their own top speed and pull.
+// SPEED UP! is called at each step after the first.
+export const RUN_PACE = {
+  speed: [[0, 1], [60, 1.06], [120, 1.12], [180, 1.18], [240, 1.24], [300, 1.3]],
+};
+
 export const POWERUP = {
   // How often each item comes up, compared with the others.
-  kinds: { shockwave: 1, giant: 1, freeze: 1, pillars: 1, flamer: 1, turbo: 1, slick: 1, decoy: 1, blackout: 1, phantom: 1 },
+  kinds: { shockwave: 1, giant: 1, freeze: 1, pillars: 1, flamer: 1, turbo: 1, slick: 1, decoy: 1, blackout: 1, phantom: 1, hunter: 1 },
   // What the player sees.
-  names: { shockwave: 'KABOOM', giant: 'TITAN', freeze: 'COLD SNAP', pillars: 'STONEWALL', flamer: 'SCORCHER', turbo: 'TURBO', slick: 'SLICK', decoy: 'DECOY', blackout: 'BLACKOUT', phantom: 'PHANTOM' },
+  names: { shockwave: 'KABOOM', giant: 'TITAN', freeze: 'COLD SNAP', pillars: 'STONEWALL', flamer: 'SCORCHER', turbo: 'TURBO', slick: 'SLICK', decoy: 'DECOY', blackout: 'BLACKOUT', phantom: 'PHANTOM', hunter: 'HUNTER' },
   // See AUDIO.files. The five newer items are silent until their files arrive: nothing is made up in code.
-  sounds: { shockwave: ['shockwave', 'kaboom'], giant: ['titan'], freeze: ['cold_snap'], pillars: ['stone_wall'], flamer: ['scorcher'], turbo: ['nitro'], slick: [], decoy: [], blackout: ['blackout'], phantom: [] },
+  sounds: { shockwave: ['shockwave', 'kaboom'], giant: ['titan'], freeze: ['cold_snap'], pillars: ['stone_wall'], flamer: ['scorcher'], turbo: ['nitro'], slick: [], decoy: [], blackout: ['blackout'], phantom: [], hunter: [] },
   autoSeconds: Infinity, // a held item waits for the player's double tap (players didn't want it going off by itself)
-  homingSpeed: 150, // it goes this much faster than the car, so it always catches up
+  homingSpeed: 150, // a lesson's die (Coach) goes this much faster than the car, so it always catches up ...
+  // ... any other die stays where it lands, on the road ahead, for the player to go and get (owner, 2026-12-05:
+  // "make me need to get them"). Missed, it goes after lifeSeconds or once this far behind, and another comes sooner.
+  lifeSeconds: 14,
+  loseDistance: 1500,
+  missedRetry: 6,
   hopMs: 400, // each bounce (drawing only)
   hopHeight: 52, // world units (drawing only)
   absorbSeconds: 0.32, // the die sinking into the car (drawing only)
@@ -1361,7 +1398,7 @@ export const POWERUP = {
   maxDistance: 950,
   aheadAngleDeg: 70,
   clearance: 80,
-  collectRadius: 54,
+  collectRadius: 64, // a little generous, now it has to be driven to
   pulseRadius: 340,
   pulseSeconds: 0.55, // visual expansion time
   attempts: 14,
@@ -1481,8 +1518,8 @@ export const HELICOPTER_COVER = { trees: 3, treeReach: 75 };
 // Spike strips lying on their own across a road ahead, now and then, at odd spots and angles: always laid out of
 // sight, so they are seen coming. [TUNE]
 export const LOOSE_SPIKES = {
-  firstAt: 120, // seconds into a run, with the roadblocks (HARD START: hardFirstAt)
-  hardFirstAt: 120,
+  firstAt: 45, // seconds into a run: the first danger within the first minute (owner, 2026-12-05); HARD START hardFirstAt
+  hardFirstAt: 45,
   everyMin: 14,
   everyMax: 24,
   ahead: [900, 1400], // how far ahead of the car, along its way
@@ -1495,6 +1532,19 @@ export const TURBO = {
   seconds: 5,
   speedShare: 1.45, // of the car's own top speed
   accelShare: 2.6, // of its acceleration: it surges, it doesn't creep
+};
+
+// [TUNE] HUNTER (owner, 2026-12-05, a Reddit player's idea): the tables turn. For a few seconds every police car
+// close by flees, a little slower than usual, flashing blue; ramming one wrecks it and pays a bounty, and no police
+// car can bust the player. Parked roadblock cars stay put, but can be rammed too.
+export const HUNTER = {
+  seconds: 6,
+  reach: 1600, // police this close when it is used take flight
+  fleeSpeedShare: 0.85, // of their own top speed, so the player can catch them
+  fleeReach: 700, // they make for a point this far away from the player
+  bounty: 15, // coins for each police car rammed
+  keep: 0.92, // share of its speed the player's car keeps on ramming one
+  flashSeconds: 1.5, // the last seconds they flash white, as it runs out (drawing only)
 };
 
 // [TUNE] SLICK: oil spilled behind the car. A police car that drives into it spins out.
@@ -1835,6 +1885,9 @@ export const PALETTE = {
   pulse: 0xffc64a,
   emp: 0x6fc6ff, // BLACKOUT's ring and sparks
   stalled: 0x8a90a0, // a police car with a dead engine
+  scared: 0x4d7cff, // a police car fleeing from HUNTER
+  coin: 0xf2c230,
+  coinFace: 0xffe27a,
   decoy: 0x9fe8ff, // the DECOY's hologram tint
   smoke: 0xf4efe0,
   fire: 0xffb02e,

@@ -64,9 +64,11 @@ const lock = (p) => {
   check('the same item twice in a row is rare', repeats < 90, `${repeats} in 1000`);
 }
 {
-  // However far away it appears, it comes after the car from the first moment.
+  // A lesson's die (Coach sets its item): however far away it appears, it comes after the car from the first moment.
+  // Any other die waits on the road ahead (owner, 2026-12-05; tests/test_goals.mjs).
   const s = quiet();
   drive(s, 1000, 1000, 0);
+  s.powerUps.nextKind = 'shockwave';
   Object.assign(s.powerUps.crate, { active: true, x: 1000 + 700, y: 1000 + 600, age: 0 });
   const startGap = Math.hypot(s.powerUps.crate.x - s.player.x, s.powerUps.crate.y - s.player.y);
   const start = { x: s.powerUps.crate.x, y: s.powerUps.crate.y };
@@ -85,8 +87,11 @@ const lock = (p) => {
   real.powerUps.timer = 0;
   const appeared = run(real, 1 / 60);
   check('dice are placed by the game as before', appeared.some((e) => e.type === 'crateSpawn') && real.powerUps.crate.active);
-  const caught = run(real, 8);
-  check('and reach the car within seconds', caught.some((e) => e.type === 'pickup'));
+  const die = real.powerUps.crate;
+  const heading = Math.atan2(die.x - real.player.x, -(die.y - real.player.y));
+  drive(real, die.x - Math.sin(heading) * 200, die.y + Math.cos(heading) * 200, heading);
+  const caught = run(real, 2);
+  check('and are collected by driving into them', caught.some((e) => e.type === 'pickup'));
 }
 {
   // A held item waits for the player, however long.
@@ -574,7 +579,7 @@ const lock = (p) => {
 // ---- The five newer items ---------------------------------------------------------------------
 {
   const { TURBO, SLICK, DECOY, BLACKOUT, PHANTOM } = T;
-  check('ten items, each with a name of its own', Object.keys(POWERUP.kinds).length === 10 && new Set(Object.values(POWERUP.names)).size === 10 && POWERUP.names.turbo === 'TURBO' && POWERUP.names.slick === 'SLICK' && POWERUP.names.decoy === 'DECOY' && POWERUP.names.blackout === 'BLACKOUT' && POWERUP.names.phantom === 'PHANTOM');
+  check('eleven items (HUNTER the newest), each with a name of its own', Object.keys(POWERUP.kinds).length === 11 && new Set(Object.values(POWERUP.names)).size === 11 && POWERUP.names.hunter === 'HUNTER' && POWERUP.names.turbo === 'TURBO' && POWERUP.names.slick === 'SLICK' && POWERUP.names.decoy === 'DECOY' && POWERUP.names.blackout === 'BLACKOUT' && POWERUP.names.phantom === 'PHANTOM');
 
   // TURBO: far past the car's own top speed, then back to normal.
   const t = quiet();

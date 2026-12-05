@@ -211,6 +211,11 @@ export class Coach {
       if (this.lesson) this.urgent('die', follow, 'amber'); // now, while it is still coming
       else this.tip('die', follow, 'amber');
     }
+    // The first cash on the road a new player sees.
+    if (!Tips.has('cash') && Tips.wantsBasics() && !this.lesson) {
+      const coin = sim.cash.coins.find((c) => c.active && isOnScreen(c.x, c.y, view, -60));
+      if (coin) this.tip('cash', () => (coin.active ? coin : null), 'amber');
+    }
   }
 
   // ---- The lessons ----
@@ -476,7 +481,8 @@ export class Coach {
         this.stage = 'holding';
         this.stageTime = 0;
       } else if (!this.lesson) this.tip('use');
-    } else if (e.type === 'flat') this.tip('flat');
+    } else if (e.type === 'power' && e.kind === 'hunter') this.tip('hunter');
+    else if (e.type === 'flat') this.tip('flat');
     else if (e.type === 'helicopter') this.tip('helicopter');
     else if (e.type === 'airstrike') this.tip('jets');
   }

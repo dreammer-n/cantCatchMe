@@ -2151,3 +2151,18 @@ body {
   min-width: 50px;
   padding: 0 12px;
 }
+
+/* Cash picked up in the run (CASH): amber, with a little pop on each coin. */
+.hud-cash {
+  color: var(--amber);
+  transform-origin: left center;
+}
+
+.hud-cash-pop {
+  animation: hud-cash-pop 0.25s ease-out;
+}
+
+@keyframes hud-cash-pop {
+  0% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}

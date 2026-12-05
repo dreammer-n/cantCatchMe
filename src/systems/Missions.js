@@ -92,6 +92,8 @@ export const Missions = {
         return stats.bestCombo;
       case 'nearMiss':
         return stats.nearMisses;
+      case 'cash':
+        return stats.cash;
       case 'distance':
         return stats.distance / UNITS_PER_METER;
       case 'map':

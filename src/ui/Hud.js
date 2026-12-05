@@ -12,6 +12,7 @@ export class Hud {
     this.time = dt('hud-line', 'TIME: 00:00.00');
     this.distance = dt('hud-line', 'DIST: 0.00 M');
     this.wrecks = dt('hud-line', 'CARS: 0');
+    this.cash = dt('hud-line hud-cash', 'CASH: 0'); // coins picked up off the road and HUNTER's bounties
     this.record = dt('hud-record', 'RECORD: 00:00.00');
     // The WANTED level: five stars under the record, lit as new trouble joins the chase.
     this.wantedStars = Array.from({ length: 5 }, () => {
@@ -48,7 +49,7 @@ export class Hud {
     this.goal = dt('hud-line hud-goal', '');
     this.goal.hidden = true;
     this.node = el('div', 'hud', [
-      el('div', 'hud-tele', [this.time, this.wrecks, this.shields, this.power, this.goal]), // distance: kept out, to keep it clean
+      el('div', 'hud-tele', [this.time, this.wrecks, this.cash, this.shields, this.power, this.goal]), // distance: kept out, to keep it clean
       el('div', 'hud-right', [this.pauseButton, this.record, this.wanted]),
       this.call,
       this.toasts,
@@ -106,7 +107,7 @@ export class Hud {
   }
 
   // Cheap to call every frame: only touches the page when a value changes.
-  update(time, distance, wrecks) {
+  update(time, distance, wrecks, cash = 0) {
     const now = performance.now();
     if (now >= this.nextRefresh) {
       this.nextRefresh = now + REFRESH_MS;
@@ -116,6 +117,15 @@ export class Hud {
     if (wrecks !== this.shownWrecks) {
       this.shownWrecks = wrecks;
       setDisplay(this.wrecks, `CARS: ${wrecks}`);
+    }
+    if (cash !== this.shownCash) {
+      this.shownCash = cash;
+      setDisplay(this.cash, `CASH: ${cash}`);
+      if (cash > 0) {
+        this.cash.classList.remove('hud-cash-pop');
+        void this.cash.offsetWidth; // restart the pop
+        this.cash.classList.add('hud-cash-pop');
+      }
     }
   }
 

@@ -17,6 +17,8 @@ export class RunStats {
     this.comboTimer = 0;
     this.distance = 0;
     this.shockwaves = 0;
+    this.cash = 0; // coins picked up off the road (CASH)
+    this.bounty = 0; // coins for police rammed during HUNTER
   }
 
   // Police wrecked within COMBO.window seconds of the previous one extend the combo.
@@ -42,6 +44,8 @@ export class RunStats {
       nearMisses: this.nearMisses,
       combo: this.bestCombo,
       distance: Math.round(this.distance),
+      cash: this.cash,
+      bounty: this.bounty,
     };
   }
 }
@@ -104,9 +108,12 @@ export function coinsForRun(summary, hard = false, upgradeShare = 0) {
   const time = Math.floor(summary.time * COINS.perSecond);
   const wrecks = summary.wrecks * COINS.perWreck;
   const combo = summary.combo * COINS.perCombo;
-  const bonus = hard ? Math.round((time + wrecks + combo) * (COINS.hardShare - 1)) : 0;
-  const upgrade = Math.round((time + wrecks + combo + bonus) * upgradeShare);
-  return { time, wrecks, combo, hard: bonus, upgrade, total: time + wrecks + combo + bonus + upgrade };
+  // Picked up in the run: cash off the road and HUNTER's bounties.
+  const pickups = (summary.cash || 0) + (summary.bounty || 0);
+  const base = time + wrecks + combo + pickups;
+  const bonus = hard ? Math.round(base * (COINS.hardShare - 1)) : 0;
+  const upgrade = Math.round((base + bonus) * upgradeShare);
+  return { time, wrecks, combo, pickups, hard: bonus, upgrade, total: base + bonus + upgrade };
 }
 
 // Which maps are open: every map's best run earns stars, and enough stars in all unlock the next map.

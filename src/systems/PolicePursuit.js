@@ -1,4 +1,4 @@
-import { BEARCAT, INTERCEPTOR, POLICE, WORLD } from '../config/tuning.js';
+import { BEARCAT, HUNTER, INTERCEPTOR, POLICE, WORLD } from '../config/tuning.js';
 import { clamp, headingOf, lerp, wrapAngle } from '../utils/math.js';
 
 // Pursuit steering for one police car. Cheap on purpose:
@@ -18,6 +18,28 @@ export function steerPolice(police, player, dt, rng, world) {
     police.retarget = lerp(POLICE.retargetMin, POLICE.retargetMax, rng()) * police.reaction;
     if (rng() < 0.08) police.aimSide = rng() * 2 - 1;
     chooseTarget(police, player);
+    police.avoid = world && rng() < POLICE.awareness ? swerveFrom(car, world) : 0;
+  }
+  if (police.avoid) {
+    police.steer = police.avoid;
+    return;
+  }
+  const desired = headingOf(police.targetX - car.x, police.targetY - car.y);
+  police.steer = clamp(wrapAngle(desired - car.heading) * POLICE.steerGain, -1, 1);
+}
+
+// HUNTER: the police car runs from the player, making for a point straight away from it, with the same reaction
+// times and the same imperfect eye for what is in its way.
+export function fleePolice(police, from, dt, rng, world) {
+  const car = police.model;
+  police.retarget -= dt;
+  if (police.retarget <= 0) {
+    police.retarget = lerp(POLICE.retargetMin, POLICE.retargetMax, rng()) * police.reaction;
+    const dx = car.x - from.x;
+    const dy = car.y - from.y;
+    const distance = Math.max(1, Math.hypot(dx, dy));
+    police.targetX = car.x + (dx / distance) * HUNTER.fleeReach;
+    police.targetY = car.y + (dy / distance) * HUNTER.fleeReach;
     police.avoid = world && rng() < POLICE.awareness ? swerveFrom(car, world) : 0;
   }
   if (police.avoid) {
